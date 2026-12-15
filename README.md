@@ -5,15 +5,14 @@ Viewer, as a [Verily Workbench](https://workbench.verily.com) custom app. Each m
 workspace launches their own MDV instance from the workspace's Apps tab.
 
 The repository holds only the app definition. The MDV code is built into a container image,
-which Workbench pulls from Artifact Registry when the app launches.
+which Workbench pulls from the GitHub Container Registry when the app is created.
 
 ## Why this repository is public
 
 Workbench clones the app definition anonymously at launch, so a public repository needs no
 GitHub account link and no GitHub App installation. For the same reason, nothing in it names a
-bucket, a workspace or a credential. Settings that differ between workspaces come from
-environment variables, including the `WORKBENCH_<resource_name>` variables Workbench sets for
-each workspace resource.
+bucket, a workspace or a credential. The app finds its bucket at startup by looking up the
+workspace resource named `mdv-projects`.
 
 ## Files
 
@@ -44,8 +43,16 @@ projects in process memory, so a second worker would not see projects the first 
 
 ## Before the first launch
 
-Replace `REPLACE_WITH_ARTIFACT_REGISTRY_IMAGE` in `docker-compose.yaml` with the image's path
-in Artifact Registry.
+The workspace needs a Cloud Storage bucket resource named `mdv-projects`, which holds the
+projects that members share. Without it, MDV waits 10 minutes for the bucket at startup and then
+opens every project read-only.
+
+## Updating MDV
+
+`docker-compose.yaml` pins the image by digest, so every member who creates the app from the
+same version of this repository runs the same build. To move to a newer MDV, replace the digest
+and the tag in the comment above it. An app that already exists keeps the image it was created
+with, so create a new app to get the newer one.
 
 ## What persists
 
@@ -53,10 +60,16 @@ Workbench app storage is ephemeral, so treat everything on the instance as tempo
 includes the `mdv-data` volume holding the projects and the SQLite database, which can be lost
 when the app stops or restarts and is always lost when the app is deleted.
 
-The durable copy of a project belongs in the workspace bucket. MDV keeps a working copy in
-`/app/mdv` because its HDF5 and SQLite files need local disk, and a sync between that working
-copy and the bucket is planned. Until the sync is in place, projects do not outlive the
-instance.
+The durable copy of a project is in the workspace bucket, and MDV syncs its working copy in
+`/app/mdv` with it:
+
+- saving or renaming a project uploads its changed files to the bucket
+- starting the app, loading the catalog or pressing Rescan brings in projects that are new or
+  changed in the bucket
+- images and other large data in those projects are read from the bucket as needed, and a
+  project's data file is copied to the instance only when someone first changes it
+
+A project that has never been saved or renamed exists only on the instance.
 
 ## Running it locally
 
@@ -65,8 +78,9 @@ launching it in Workbench:
 
 1. Create the network Workbench would provide, with `docker network create app-network`.
 2. Copy the repository to a scratch directory, and in the copy of `docker-compose.yaml` replace
-   the image placeholder and each `${templateOption:...}` value, for example `64m` for
-   `shmSize` and `8192m` for `memoryLimit`.
+   each `${templateOption:...}` value, for example `64m` for `shmSize` and `8192m` for
+   `memoryLimit`. Add `MDV_PROJECTS_RESOURCE: ""` under `environment`, which turns the sync off
+   so MDV does not wait for a bucket.
 3. If your machine has no `/dev/fuse`, which is the case on macOS, remove the `devices` entry
    from the copy.
 4. If port 5055 is already in use, change the host side of the port mapping, for example to

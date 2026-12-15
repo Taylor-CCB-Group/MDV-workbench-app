@@ -4,8 +4,8 @@ services:
     container_name: "application-server"
     shm_size: "${templateOption:shmSize}"
     mem_limit: "${templateOption:memoryLimit}"
-    # The MDV image for Workbench, pulled from Artifact Registry.
-    image: "REPLACE_WITH_ARTIFACT_REGISTRY_IMAGE"
+    # sha-3b8f36a9, pinned by digest so every member runs the same build.
+    image: "ghcr.io/taylor-ccb-group/mdv-workbench@sha256:1d1acd10ee22cc864bd9b7dac33699014eb638c24785ac7127acc7f13b0f0eb3"
     restart: always
     volumes:
       - .:/workspace:cached
